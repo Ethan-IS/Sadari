@@ -10,6 +10,18 @@ in Korea use to decide who pays for coffee. Japan knows it as _amidakuji_.
 
 A turn is one move. A new ladder is posted every day.
 
+| Reading the ladder                                                                                          | After your turn                                                                                          |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| ![The ladder with the leading route traced as a dashed line](docs/submission/media/02-trace-the-ladder.jpg) | ![The result card: Pig climbs from 4th to 2nd for three stars](docs/submission/media/04-turn-result.jpg) |
+
+Sadari was made for a Reddit hackathon and runs inside Reddit posts. The demo
+community is [r/sadariplaytest](https://www.reddit.com/r/sadariplaytest/). To try
+the game without Reddit, run the [local prototype](#try-it-without-reddit).
+
+**Contents:** [How to play](#how-to-play) · [For moderators](#for-moderators) ·
+[What Sadari stores](#what-sadari-stores) · [How it is built](#how-it-is-built) ·
+[Development](#development) · [Deployment](#deployment) · [License](#license)
+
 ## How to play
 
 1. Open the day's Sadari post. The card in the feed shows today's ladder and
@@ -51,7 +63,8 @@ the open spots, Enter chooses.
 - **The goblin.** After every bell a goblin ties one rope of its own. The ladder
   keeps changing even when the community is quiet.
 - **A new day.** Days change at 00:00 UTC. Each day has its own post, a new set
-  of animals and a new ladder with nine ropes already on it.
+  of animals and a new ladder with nine ropes already on it. An older post
+  opens today's ladder too, not the ladder of the day it was made.
 
 ### Standings
 
@@ -92,15 +105,20 @@ Posts are made by the app's own account, one per day.
 Everything is kept in the app's own storage on Reddit, separately for each
 community that installs it. Nothing is sent anywhere else.
 
-| What                                      | Why                                                          | Kept for                     |
-| ----------------------------------------- | ------------------------------------------------------------ | ---------------------------- |
-| Your Reddit user ID and the rope you tied | So you get one rope a day and can see your result again      | 30 days                      |
-| Your username on the ropes you tied       | So the game can mark which rope is yours                     | 30 days                      |
-| Your username and star total              | The weekly table in Standings, visible to everyone who plays | 30 days                      |
-| Your last day played and streak           | The "days in a row" count                                    | 30 days after your last turn |
+| What                                                        | Why                                                                                | Who can see it                                |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------- |
+| Your Reddit user ID with the rope you tied and its result   | So you get one rope a day and can see your result again                            | Only you                                      |
+| Your username on each rope you tied                         | The game marks your rope, and shows who tied the latest one (`u/name tied a rope`) | Everyone who opens the game, logged in or not |
+| Your username and star total for the week                   | The weekly table in Standings                                                      | Everyone who opens the game, logged in or not |
+| Your user ID with your username, last day played and streak | The "days in a row" count                                                          | Only you                                      |
 
-Every record that names a player expires on its own after 30 days. Sadari has no
-text entry, no purchases and no links out of Reddit.
+Every record that names a player is deleted automatically 30 days after it was
+last written. There is no button to delete a record sooner, and the app does not
+react to a Reddit account being deleted: those records go when the 30 days are
+up. The app also keeps two records that name nobody and do not expire: the date
+of the community's first ladder, and the ID of each day's post.
+
+Sadari has no text entry, no purchases and no links out of Reddit.
 
 ## Reporting a problem
 
@@ -129,25 +147,96 @@ Sadari is a Devvit Web app.
   ropes all come from the date, so every community gets the same starting
   ladder on the same day and nobody has to prepare anything.
 
-### Working on it
+The request flow, the Redis keys, the API and the reasoning behind the
+concurrency rules are in [docs/architecture.md](docs/architecture.md).
 
-Requires Node.js 24 or newer.
+### Project structure
 
-| Command              | What it does                                                                                                          |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `npm install`        | Installs dependencies                                                                                                 |
-| `npm run proto`      | Runs the game in a browser against a stand-in server, at `http://localhost:5180/proto.html`. No Reddit account needed |
-| `npm test`           | Runs the rule tests and the server tests                                                                              |
-| `npm run test:types` | Type check                                                                                                            |
-| `npm run lint`       | Lint                                                                                                                  |
-| `npm run login`      | Signs the Devvit command line in to Reddit                                                                            |
-| `npm run dev`        | Uploads a test build and starts a playtest in your test community                                                     |
-| `npm run deploy`     | Type check, lint, then upload a new version                                                                           |
+| Path                 | What is there                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `devvit.json`        | App name, post entry points, permissions, the hourly task, triggers and the moderator menu  |
+| `src/shared`         | The rules, with no input or output: walking, legal spots, scoring, daily content, API types |
+| `src/server`         | The Hono server: `routes` answers requests, `core` keeps the day, the turns and the posts   |
+| `src/client/splash`  | The card in the feed                                                                        |
+| `src/client/game`    | The full game                                                                               |
+| `src/client/backend` | The real HTTP client, and the stand-in server the prototype uses                            |
+| `src/client/proto`   | The prototype page. Not part of the Reddit build                                            |
+| `tools`              | TypeScript settings for each part                                                           |
+| `docs`               | [Architecture](docs/architecture.md), and working papers from the hackathon in Korean       |
 
-The prototype page has a strip of controls for trying things that are slow to
-reach in real time: skip an hour, switch player, start a new day, log out, go
-offline, or have someone else tie a rope while you are choosing.
+The papers in `docs/implementation`, `docs/research` and `docs/submission` are
+records from December 2026. Where they differ from the code, the code is right.
+
+## Development
+
+Requires Node.js 24 or newer (`.nvmrc` names the version used). Nothing in this
+section needs a Reddit account, a key or an `.env` file.
+
+```bash
+npm install
+npm test
+```
+
+Use `npm install`, not `npm ci`: the committed lock file is missing two optional
+packages, so `npm ci` stops with an error. `npm install` fills them in and leaves
+`package-lock.json` changed.
+
+### Try it without Reddit
+
+```bash
+npm run proto
+```
+
+Then open <http://localhost:5180/proto.html>. This is the real game screen
+against a stand-in server that lives in the page, with bots for company. A
+reload starts it over. The dev server also listens on your local network, so a
+phone on the same Wi-Fi can open it. Stop it when you are done.
+
+The strip of controls at the top reaches things that are slow to reach in real
+time: skip an hour, switch player, start a new day, log out, go offline, have
+someone else tie a rope while you are choosing, or show the feed card.
+
+### Commands
+
+| Command               | What it does                                                         |
+| --------------------- | -------------------------------------------------------------------- |
+| `npm run proto`       | Runs the prototype on port 5180                                      |
+| `npm test`            | Runs both sets of tests below                                        |
+| `npm run test:unit`   | Rule tests in `src/shared` (Node's own test runner)                  |
+| `npm run test:server` | Server tests in `src/server` (Vitest, with Devvit's in-memory Redis) |
+| `npm run test:types`  | Type check                                                           |
+| `npm run lint`        | Lint                                                                 |
+| `npm run build`       | Builds the Reddit app into `dist/client` and `dist/server`           |
+| `npm run proto:build` | Builds the prototype as static files into `dist/proto`               |
+| `npm run prettier`    | Formats every file in place                                          |
+
+The in-memory Redis does not drop a transaction when a watched key changes, so
+the server tests imitate a lost write. They do not show how real Redis behaves
+when two players tie at once.
+
+## Deployment
+
+These commands need a Reddit account and change things on Reddit.
+
+| Command          | What it does                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `npm run login`  | Signs the Devvit command line in to Reddit                                                                                  |
+| `npm run dev`    | Starts a playtest: installs the app in the community named by `dev.subreddit` in `devvit.json`, and again after each change |
+| `npm run deploy` | Type check, lint, then `devvit upload`, which builds the app and uploads a new version                                      |
+| `npm run launch` | Switched off on purpose. It prints a message and fails                                                                      |
+
+To run your own copy, change `name` and `dev.subreddit` in `devvit.json` first.
+The values there belong to the original app. An uploaded app that Reddit has not
+reviewed is visible only to its owner and installs only in communities with
+fewer than 200 members.
+
+Installing or upgrading the app opens the day's ladder and posts it at once.
+There are no secrets to set: the app uses only Devvit's own Redis and Reddit
+access.
 
 ## License
 
-BSD-3-Clause. See [LICENSE](LICENSE).
+BSD-3-Clause. See [LICENSE](LICENSE). The project started from Reddit's
+[devvit-template-react](https://github.com/reddit/devvit-template-react), and the
+copyright notice in that file is the template's. The animal portraits were made
+with AI image tools.
