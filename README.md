@@ -237,6 +237,6 @@ access.
 ## License
 
 BSD-3-Clause. See [LICENSE](LICENSE). The project started from Reddit's
-[devvit-template-react](https://github.com/reddit/devvit-template-react), and the
-copyright notice in that file is the template's. The animal portraits were made
+[devvit-template-react](https://github.com/reddit/devvit-template-react), so that
+file keeps the template's copyright notice next to InnoSquad's. The animal portraits were made
 with AI image tools.
